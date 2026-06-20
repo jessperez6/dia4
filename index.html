@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, minimal-ui">
+    <title>Reto Día 3: Atrapa el Cruasán 🥐🧺</title>
+    <style>
+        body {
+            background-color: #ffe5ec; font-family: 'Courier New', Courier, monospace;
+            margin: 0; padding: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+            min-height: 100vh; color: #ff4d6d; overflow: hidden; 
+            user-select: none; -webkit-user-select: none;
+            touch-action: none; -webkit-touch-callout: none;
+        }
+        .overlay-screen {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: #ffe5ec; display: flex; justify-content: center; align-items: center;
+            z-index: 100; transition: opacity 0.4s, visibility 0.4s;
+        }
+        .hidden { opacity: 0; visibility: hidden; pointer-events: none; }
+        .card {
+            background: white; padding: 25px; border-radius: 25px;
+            box-shadow: 0 15px 35px rgba(255, 77, 109, 0.25); border: 4px solid #ffb3c1;
+            text-align: center; max-width: 400px; width: 85%;
+        }
+        .highlight { color: #ff4d6d; font-weight: bold; }
+        button {
+            background-color: #ff4d6d; color: white; border: none;
+            padding: 12px 24px; font-size: 1rem; border-radius: 12px;
+            cursor: pointer; font-weight: bold; box-shadow: 0 4px #c9184a;
+            margin: 5px;
+            touch-action: manipulation;
+        }
+        button:active { transform: translateY(4px); box-shadow: 0 0 #c9184a; }
+        
+        #game-stage { display: none; flex-direction: column; align-items: center; width: 100%; }
+        #canvas-container { position: relative; width: 320px; height: 480px; }
+        canvas { 
+            border: 4px solid #ff758f; background-color: #fff0f3; border-radius: 15px; display: block; 
+            touch-action: none;
+        }
+        #score-display { font-size: 1.3rem; font-weight: bold; margin-bottom: 10px; }
+        
+        #game-over-screen {
+            display: none; position: absolute; top: 50%; left: 50%;
+            transform: translate(-50%, -50%); background: rgba(255, 255, 255, 0.98);
+            border: 4px solid #ff4d6d; border-radius: 20px; padding: 20px;
+            text-align: center; box-shadow: 0 10px 25px rgba(0,0,0,0.2); width: 85%;
+            z-index: 10;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="screen-1" class="overlay-screen">
+        <div class="card">
+            <h2>Día 3/5 📅</h2>
+            <p>Llegamos al ecuador del reto. Si sigues viva es que tienes un mínimo de coordinación.</p>
+            <p>Hoy cambiamos radicalmente la forma de jugar: <span class="highlight">vamos a poner a prueba tu velocidad de deslizamiento.</span></p>
+            <button onclick="nextScreen(1, 2)">Siguiente ➡️</button>
+        </div>
+    </div>
+
+    <div id="screen-2" class="overlay-screen hidden">
+        <div class="card">
+            <h2>Reglas de hoy 🥑</h2>
+            <p>Mueve al gatito arrastrando el dedo de <span class="highlight">izquierda a derecha</span> por la pantalla.</p>
+            <p>Atrapa los cruasanes y esquiva los aguacates. ¡Cada aguacate te quita una vida!</p>
+            <p class="highlight">Demuéstrame lo competitiva que eres (o si te tiembla el pulso bajo presión) 😉🔥</p>
+            <button onclick="nextScreen(2, 3)">¡A por ellos! 🧺</button>
+        </div>
+    </div>
+
+    <div id="screen-3" class="overlay-screen hidden">
+        <div class="card">
+            <h2>El Objetivo 😼</h2>
+            <p>Consigue llegar a <span class="highlight">2500 puntos</span> antes de perder tus 3 vidas para pasar de nivel.</p>
+            <p>La comida cae cada vez más rápido. No te me duermas en los laureles...</p>
+            <button onclick="startGame()">Empezar prueba 🔥</button>
+        </div>
+    </div>
+
+    <div id="game-stage">
+        <div id="score-display">Puntos: <span id="score">0</span> | Vidas: <span id="lives">💖💖💖</span></div>
+        <div id="canvas-container">
+            <canvas id="gameCanvas" width="320" height="480"></canvas>
+            
+            <div id="game-over-screen">
+                <h2 id="go-title">Fin del Día 3 😿</h2>
+                <p id="go-msg"></p>
+                <div id="go-action"></div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        
+        let player = { x: 135, y: 430, w: 50, h: 40 };
+        let items = [];
+        let score = 0; let lives = 3;
+        let gameRunning = false; let itemSpeed = 3; let spawnRate = 40; let frame = 0;
+        
+        let milestone2500Reached = false;
+
+        function nextScreen(from, to) {
+            document.getElementById(`screen-${from}`).classList.add('hidden');
+            setTimeout(() => {
+                document.getElementById(`screen-${from}`).style.display = 'none';
+                document.getElementById(`screen-${to}`).classList.remove('hidden');
+            }, 400);
+        }
+
+        function startGame() {
+            document.getElementById('screen-3').classList.add('hidden');
+            setTimeout(() => {
+                document.getElementById('screen-3').style.display = 'none';
+                document.getElementById('game-stage').style.display = 'flex';
+                resetGame();
+            }, 400);
+        }
+
+        function resetGame() {
+            score = 0; lives = 3; items = []; itemSpeed = 3; frame = 0;
+            milestone2500Reached = false;
+            document.getElementById('score').innerText = score;
+            updateLivesDisplay();
+            document.getElementById('game-over-screen').style.display = 'none';
+            gameRunning = true;
+            loop();
+        }
+
+        function updateLivesDisplay() {
+            document.getElementById('lives').innerText = "💖".repeat(lives) || "💀";
+        }
+
+        function resumeInfiniteMode() {
+            document.getElementById('game-over-screen').style.display = 'none';
+            gameRunning = true;
+            loop();
+        }
+
+        canvas.addEventListener('touchmove', (e) => {
+            if(!gameRunning) return;
+            let rect = canvas.getBoundingClientRect();
+            let touchX = e.touches[0].clientX - rect.left;
+            player.x = (touchX * (canvas.width / rect.width)) - player.w/2;
+            
+            if(player.x < 0) player.x = 0;
+            if(player.x > canvas.width - player.w) player.x = canvas.width - player.w;
+            
+            if (e.cancelable) e.preventDefault();
+        }, { passive: false });
+
+        canvas.addEventListener('touchstart', (e) => {
+            if (e.cancelable) e.preventDefault();
+        }, { passive: false });
+
+        canvas.addEventListener('mousemove', (e) => {
+            if(!gameRunning) return;
+            let rect = canvas.getBoundingClientRect();
+            player.x = (e.clientX - rect.left) - player.w/2;
+            if(player.x < 0) player.x = 0;
+            if(player.x > canvas.width - player.w) player.x = canvas.width - player.w;
+        });
+
+        function loop() {
+            if(!gameRunning) return;
+            ctx.clearRect(0,0,canvas.width,canvas.height);
+            
+            ctx.font = "34px Arial"; ctx.fillText("🐱", player.x, player.y + 30);
+
+            if(frame % spawnRate === 0) {
+                let type = Math.random() > 0.4 ? '🥐' : '🥑';
+                items.push({ x: Math.random() * (canvas.width - 30), y: -30, type: type });
+            }
+            frame++;
+
+            if(frame % 400 === 0) { itemSpeed += 0.5; spawnRate = Math.max(20, spawnRate - 3); }
+
+            items.forEach((item, i) => {
+                item.y += itemSpeed;
+                ctx.font = "26px Arial";
+                ctx.fillText(item.type, item.x, item.y);
+
+                if(item.y > player.y && item.y < player.y + player.h && item.x > player.x - 15 && item.x < player.x + player.w) {
+                    if(item.type === '🥐') { 
+                        score += 100; 
+                        document.getElementById('score').innerText = score;
+                        
+                        if(score >= 2500 && !milestone2500Reached) {
+                            milestone2500Reached = true;
+                            triggerMilestone2500();
+                        }
+                        else if(score >= 6000) {
+                            triggerMilestone6000();
+                        }
+                    }
+                    else { 
+                        lives--; 
+                        updateLivesDisplay(); 
+                        if(lives <= 0) gameOver(); 
+                    }
+                    items.splice(i, 1);
+                }
+                else if(item.y > canvas.height) { items.splice(i, 1); }
+            });
+
+            if(gameRunning) {
+                requestAnimationFrame(loop);
+            }
+        }
+
+        function triggerMilestone2500() {
+            gameRunning = false;
+            document.getElementById('game-over-screen').style.display = 'block';
+            document.getElementById('go-title').innerText = "¡Nivel Superado! 🎉";
+            document.getElementById('go-msg').innerText = "Has alcanzado los 2500 puntos. Puedes plantarte aquí o seguir sumando puntos para un premio gordo...";
+            document.getElementById('go-action').innerHTML = `
+                <button onclick="resumeInfiniteMode()">Seguir jugando 🚀</button>
+                <button onclick="document.getElementById('game-stage').style.display='none'">Cerrar etapa 🫡</button>
+            `;
+        }
+
+        // NUEVA PANTALLA 6000 PUNTOS CON DILEMA
+        function triggerMilestone6000() {
+            gameRunning = false;
+            document.getElementById('game-over-screen').style.display = 'block';
+            document.getElementById('go-title').innerText = "¡Locura total! 👑";
+            document.getElementById('go-msg').innerText = "Genial, eres una ganadora, de las que a mí me gustan. Te has ganado el Día 4, pero esto no puede quedar así... Si te lo doy, quizás me das derecho a cambiar las reglas del juego. ¿Te la juegas?";
+            document.getElementById('go-action').innerHTML = `
+                <button onclick="selectBet('SI')">SÍ 😎</button>
+                <button onclick="selectBet('NO')">NO ✋</button>
+            `;
+        }
+
+        // REACCIONES A LAS RESPUESTAS (PANTALLAZO)
+        function selectBet(option) {
+            if(option === 'SI') {
+                document.getElementById('go-title').innerText = "¡Trato hecho! 🤝🔥";
+                document.getElementById('go-msg').innerText = "Me gusta tu valentía. Pasame un PANTALLAZO de esta pantalla para demostrar que SÍ te la juegas y desbloquear tu destino.";
+            } else {
+                document.getElementById('go-title').innerText = "Conservadora... 🙃";
+                document.getElementById('go-msg').innerText = "Vaya, parece que alguien prefiere ir sobre seguro. Pasame un PANTALLAZO de esta pantalla para ver que NO te la juegas y reclamar el Día 4 tradicional.";
+            }
+            document.getElementById('go-action').innerHTML = '<button onclick="document.getElementById(\'game-stage\').style.display=\'none\'">Salir del juego 🚪</button>';
+        }
+
+        function gameOver() {
+            gameRunning = false;
+            document.getElementById('game-over-screen').style.display = 'block';
+            
+            if(score >= 2500) {
+                document.getElementById('go-title').innerText = "Fin de la partida 🐱";
+                document.getElementById('go-msg').innerText = `Te has quedado en ${score} puntos. El gato está contentísimo.`;
+                document.getElementById('go-action').innerHTML = '<button onclick="document.getElementById(\'game-stage\').style.display=\'none\'">Cerrar etapa 🫡</button>';
+            } else {
+                document.getElementById('go-title').innerText = "Empachada 😿";
+                document.getElementById('go-msg').innerText = "Mucho aguacate y poco cruasán. No das la talla hoy para llegar a los 2500.";
+                document.getElementById('go-action').innerHTML = '<button onclick="resetGame()">Intentar de nuevo</button>';
+            }
+        }
+    </script>
+</body>
+</html>
